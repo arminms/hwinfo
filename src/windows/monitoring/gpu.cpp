@@ -12,15 +12,11 @@
 // clang-format on
 #include <hwinfo/monitoring.h>
 
-#include <cstddef>
 #include <memory>
-#include <string>
-#include <utility>
-#include <vector>
 
 #include "internal/gpu_counters.h"
 #include "internal/gpu_monitor.h"
-#include "internal/windows_strings.h"
+#include "internal/windows_pdh.h"
 
 #ifdef _MSC_VER
 #pragma comment(lib, "pdh.lib")
@@ -29,30 +25,6 @@
 namespace hwinfo::internal::gpu {
 
 namespace {
-
-// All instances of a wildcard counter as (instance name, value).
-std::vector<std::pair<std::string, double>> instances(PDH_HCOUNTER counter) {
-  DWORD size = 0;
-  DWORD count = 0;
-  if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, nullptr) !=
-          static_cast<PDH_STATUS>(PDH_MORE_DATA) ||
-      size == 0) {
-    return {};
-  }
-  std::vector<std::byte> buffer(size);
-  auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
-  if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, items) != ERROR_SUCCESS) {
-    return {};
-  }
-  std::vector<std::pair<std::string, double>> result;
-  result.reserve(count);
-  for (DWORD i = 0; i < count; ++i) {
-    if (items[i].FmtValue.CStatus == PDH_CSTATUS_VALID_DATA || items[i].FmtValue.CStatus == PDH_CSTATUS_NEW_DATA) {
-      result.emplace_back(internal::to_utf8(items[i].szName), items[i].FmtValue.doubleValue);
-    }
-  }
-  return result;
-}
 
 // The "GPU Engine" and "GPU Adapter Memory" performance counters (Windows 10 1709+), as shown by Task Manager.
 class PdhSource final : public StatusSource {
@@ -83,13 +55,17 @@ class PdhSource final : public StatusSource {
       return;
     }
     if (_engines != nullptr) {
-      const auto load = gpu_counters::aggregate_engines(instances(_engines), _luid);
-      fill(status.utilization, load.utilization);
-      fill(status.video_utilization, load.video_utilization);
+      if (const auto instances = pdh_instances(_engines)) {
+        const auto load = gpu_counters::aggregate_engines(*instances, _luid);
+        fill(status.utilization, load.utilization);
+        fill(status.video_utilization, load.video_utilization);
+      }
     }
     if (_memory != nullptr) {
-      if (const auto bytes = gpu_counters::adapter_memory(instances(_memory), _luid)) {
-        fill(status.memory_used, std::optional(Bytes{*bytes}));
+      if (const auto instances = pdh_instances(_memory)) {
+        if (const auto bytes = gpu_counters::adapter_memory(*instances, _luid)) {
+          fill(status.memory_used, std::optional(Bytes{*bytes}));
+        }
       }
     }
   }

@@ -28,18 +28,23 @@ set(HWINFO_PUBLIC_HEADERS
         ${HWINFO_INCLUDE_DIR}/hwinfo/gpu.h
         ${HWINFO_INCLUDE_DIR}/hwinfo/mainboard.h
         ${HWINFO_INCLUDE_DIR}/hwinfo/network.h
+        ${HWINFO_INCLUDE_DIR}/hwinfo/npu.h
         ${HWINFO_INCLUDE_DIR}/hwinfo/os.h
         ${HWINFO_INCLUDE_DIR}/hwinfo/ram.h
         ${HWINFO_INCLUDE_DIR}/hwinfo/resource_limits.h
         ${HWINFO_INCLUDE_DIR}/hwinfo/virtualization.h
 )
 
-# hwinfo_add_component(<name> SOURCES <files...> [PUBLIC_LINK <libs...>] [PRIVATE_LINK <libs...>])
-# Sources are relative to src/; <platform>/<name>.cpp is added automatically.
+# hwinfo_add_component(<name> [NO_PLATFORM_SOURCE] SOURCES <files...> [PUBLIC_LINK <libs...>] [PRIVATE_LINK <libs...>])
+# Sources are relative to src/; <platform>/<name>.cpp is added unless NO_PLATFORM_SOURCE is set.
 function(hwinfo_add_component name)
-    cmake_parse_arguments(ARG "" "" "SOURCES;PUBLIC_LINK;PRIVATE_LINK" ${ARGN})
+    cmake_parse_arguments(ARG "NO_PLATFORM_SOURCE" "" "SOURCES;PUBLIC_LINK;PRIVATE_LINK" ${ARGN})
     set(target hwinfo_${name})
-    add_library(${target} ${HWINFO_PLATFORM}/${name}.cpp ${ARG_SOURCES})
+    if(ARG_NO_PLATFORM_SOURCE)
+        add_library(${target} ${ARG_SOURCES})
+    else()
+        add_library(${target} ${HWINFO_PLATFORM}/${name}.cpp ${ARG_SOURCES})
+    endif()
     add_library(lfreist-hwinfo::${name} ALIAS ${target})
     target_compile_features(${target} PUBLIC cxx_std_23)
     target_include_directories(${target}
@@ -121,6 +126,15 @@ if (HWINFO_GPU)
     endif ()
     target_include_directories(hwinfo_gpu PRIVATE ${HWINFO_CMAKE_BINARY_DIR}/generated)
     add_dependencies(hwinfo_gpu generate_pci_ids_header)
+endif ()
+
+if (HWINFO_NPU)
+    set(HWINFO_NPU_SOURCES common/npu.cpp)
+    if (WIN32)
+        list(APPEND HWINFO_NPU_SOURCES windows/monitoring/npu.cpp)
+    endif ()
+    hwinfo_add_component(npu NO_PLATFORM_SOURCE SOURCES ${HWINFO_NPU_SOURCES}
+            PRIVATE_LINK $<$<BOOL:${WIN32}>:pdh> ${CMAKE_DL_LIBS})
 endif ()
 
 if (HWINFO_MAINBOARD)

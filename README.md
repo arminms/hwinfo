@@ -15,7 +15,7 @@
 # hwinfo
 
 hwinfo provides an easy-to-use and modern C++23 API for retrieving hardware information of your system's components such
-as CPU, RAM, GPU, disks, mainboard, battery and network interfaces, and for monitoring their utilization.
+as CPU, RAM, GPU, NPU, disks, mainboard, battery and network interfaces, and for monitoring their utilization.
 
 ```c++
 #include <hwinfo/hwinfo.h>
@@ -107,6 +107,7 @@ Every component is a plain aggregate returned by a free function:
 | `hwinfo::memory()`              | `result<Memory>` (total + installed modules)                 | `hwinfo/ram.h`             |
 | `hwinfo::memory_from_smbios()`  | `result<Memory>` (modules from caller-supplied SMBIOS bytes) | `hwinfo/ram.h`             |
 | `hwinfo::gpus()`                | `result<std::vector<Gpu>>`                                   | `hwinfo/gpu.h`             |
+| `hwinfo::npus()`                | `result<std::vector<Npu>>`                                   | `hwinfo/npu.h`             |
 | `hwinfo::disks()`               | `result<std::vector<Disk>>`                                  | `hwinfo/disk.h`            |
 | `hwinfo::mount_point_of(path)`  | `result<MountPoint>` (also tmpfs, NFS, overlay, ...)         | `hwinfo/disk.h`            |
 | `hwinfo::os()`                  | `result<Os>`                                                 | `hwinfo/os.h`              |
@@ -268,6 +269,30 @@ Things to know:
 - Power on macOS comes from IOReport, a private framework (Apple Silicon), and the SMC's package power sensor (Intel
   Macs). Both are undocumented and may stop working with a macOS update; the values then stay empty.
 
+### Intel NPU detection and monitoring
+
+`npus()` detects Intel NPUs through the Level Zero loader and Intel NPU driver on Linux and Windows.
+The loader and driver are loaded at runtime and are required even for detection; they are independent of
+`HWINFO_GPU_BACKENDS`. A missing loader or an unsupported platform, including macOS, returns `errc::not_supported`.
+Driver initialization or enumeration failures return an error rather than an empty device list. This does not yet
+detect Apple, AMD, or Qualcomm NPUs.
+
+`NpuSampler` measures engine utilization from Level Zero Sysman, or Windows GPU Engine performance counters when
+Sysman is unavailable and the driver reports an adapter LUID. Windows reports the busiest engine, summing its
+per-process usage. The driver's UUID is not necessarily unique: Sysman monitoring returns `errc::not_supported` if it
+cannot identify the device unambiguously. Missing counters are also reported as unsupported; counter resets leave
+utilization empty until the next usable sample.
+
+```c++
+if (auto devices = hwinfo::npus(); devices && !devices->empty()) {
+  hwinfo::NpuSampler sampler(devices->front());
+  std::this_thread::sleep_for(500ms);
+  if (auto status = sampler.sample(); status && status->utilization) {
+    std::println("NPU utilization: {:.1f}%", *status->utilization * 100);
+  }
+}
+```
+
 ## Supported Components
 
 > **Note**
@@ -294,6 +319,8 @@ Things to know:
 |                  | UUID, architecture, compute capability, cores, clocks, bus width              |  NVIDIA, Intel, AMD  |                              ❌                               |                NVIDIA, Intel                 |
 |                  | Default / max / current power limit                                           |  NVIDIA, Intel, AMD  |                               ❌                               |                NVIDIA, Intel                 |
 |                  | Utilization, VRAM used, temperature, power (`GpuSampler`)                     |  NVIDIA, Intel, AMD  |           utilization, memory; power: Apple Silicon           | utilization, memory; NVIDIA, Intel, AMD: all |
+| NPU              | Vendor, name, device ID, driver UUID (`npus`)                                 | Intel, Level Zero    |                        unsupported                            | Intel, Level Zero |
+|                  | Utilization (`NpuSampler`)                                                    | Intel, Sysman        |                        unsupported                            | Intel, Sysman or Windows counters |
 | Memory (RAM)     | Total                                                                         |          ✔️          |                              ✔️                               |                      ✔️                      |
 |                  | Modules (vendor, model, serial, size, frequency)                              |         root         |                          Intel only                           |                      ✔️                      |
 |                  | Modules without root (vendor, size, type)                                     |          ➖           |                         Apple Silicon                         |                      ➖                       |
@@ -347,6 +374,7 @@ target_link_libraries(
         PRIVATE lfreist-hwinfo::computer
         lfreist-hwinfo::cpu
         lfreist-hwinfo::gpu
+        lfreist-hwinfo::npu
         lfreist-hwinfo::ram
         lfreist-hwinfo::mainboard
         lfreist-hwinfo::disk
@@ -366,13 +394,14 @@ The CMake options control which components will be built and available in the li
 - `HWINFO_GPU` "Enable GPU detection" (default to `ON`)
 - `HWINFO_GPU_BACKENDS` "Load vendor GPU libraries (NVML, CUDA, Level Zero, OpenCL, ADLX) at runtime, if installed"
   (default to `ON`)
+- `HWINFO_NPU` "Enable NPU information" (default to `ON`)
 - `HWINFO_BATTERY` "Enable battery detection" (default to `ON`)
 - `HWINFO_NETWORK` "Enable network interface detection" (default to `ON`)
 
 The monitoring functions are part of their component's library: `CpuSampler`, `CpuPowerSampler`,
 `cpu_power_limits()` and `cpu_frequencies()` of `cpu`,
-`memory_usage()` of `ram`, `battery_status()` of `battery` and `GpuSampler` of `gpu`; `disk_space()` and `Monitor` are
-header-only. `virtualization()` and `resource_limits()` are part of the `os` library.
+`memory_usage()` of `ram`, `battery_status()` of `battery`, `GpuSampler` of `gpu`, and `NpuSampler` of `npu`;
+`disk_space()` and `Monitor` are header-only. `virtualization()` and `resource_limits()` are part of the `os` library.
 
 ## Build `hwinfo`
 

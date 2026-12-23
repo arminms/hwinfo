@@ -11,6 +11,7 @@
 #include <hwinfo/gpu.h>
 #include <hwinfo/mainboard.h>
 #include <hwinfo/network.h>
+#include <hwinfo/npu.h>
 #include <hwinfo/os.h>
 #include <hwinfo/platform.h>
 #include <hwinfo/ram.h>
@@ -59,6 +60,7 @@ struct Computer {
   static result<std::vector<Cpu>> cpus() { return hwinfo::cpus(); }
   static result<Memory> memory() { return hwinfo::memory(); }
   static result<std::vector<Gpu>> gpus(const GpuQuery& query = {}) { return hwinfo::gpus(query); }
+  static result<std::vector<Npu>> npus() { return hwinfo::npus(); }
   static result<std::vector<Disk>> disks() { return hwinfo::disks(); }
   static result<std::vector<Battery>> batteries() { return hwinfo::batteries(); }
   static result<std::vector<NetworkInterface>> network_interfaces() { return hwinfo::network_interfaces(); }

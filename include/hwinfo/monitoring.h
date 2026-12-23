@@ -4,13 +4,15 @@
 // Dynamic system state (utilization, free memory, battery charge, ...) and a periodic Monitor.
 //
 // Each function is implemented by the library of its component (CpuSampler / CpuPowerSampler / cpu_frequencies:
-// hwinfo_cpu, memory_usage: hwinfo_ram, battery_status: hwinfo_battery, GpuSampler: hwinfo_gpu).
+// hwinfo_cpu, memory_usage: hwinfo_ram, battery_status: hwinfo_battery, GpuSampler: hwinfo_gpu,
+// NpuSampler: hwinfo_npu).
 
 #pragma once
 
 #include <hwinfo/detail/formatter.h>
 #include <hwinfo/error.h>
 #include <hwinfo/gpu.h>
+#include <hwinfo/npu.h>
 #include <hwinfo/platform.h>
 #include <hwinfo/units.h>
 
@@ -251,6 +253,28 @@ class HWINFO_API GpuSampler {
   ~GpuSampler();
 
   [[nodiscard]] result<GpuStatus> sample();
+
+ private:
+  struct State;
+  std::unique_ptr<State> _state;
+};
+
+// ----- NPU ----------------------------------------------------------------------------------------------------------
+
+struct NpuStatus {
+  std::optional<double> utilization{};  // [0, 1], engine activity since the previous sample
+};
+
+// Level Zero Sysman, or Windows performance counters if Sysman is unavailable. Construction takes the first reading.
+// sample() reports not_supported when the driver does not expose a matching engine.
+class HWINFO_API NpuSampler {
+ public:
+  explicit NpuSampler(const Npu& npu);
+  NpuSampler(NpuSampler&&) noexcept;
+  NpuSampler& operator=(NpuSampler&&) noexcept;
+  ~NpuSampler();
+
+  [[nodiscard]] result<NpuStatus> sample();
 
  private:
   struct State;

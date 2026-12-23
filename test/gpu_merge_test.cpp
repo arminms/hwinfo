@@ -356,3 +356,15 @@ TEST(GpuCounters, AggregatesEnginesPerAdapterLikeTaskManager) {
   EXPECT_EQ(adapter_memory(memory, luid), 1ull << 30);
   EXPECT_FALSE(adapter_memory(memory, 0x1234));
 }
+
+TEST(GpuCounters, AggregatesNeuralEnginesOnlyForMatchingAdapter) {
+  using namespace hwinfo::internal::gpu_counters;
+  const std::vector<std::pair<std::string, double>> engines{
+      {"pid_4_luid_0x00000000_0x00012344_phys_0_eng_0_engtype_neural", 10},
+      {"pid_5_luid_0x00000000_0x00012344_phys_0_eng_0_engtype_neural", 25},
+      {"pid_6_luid_0x00000000_0x00012345_phys_0_eng_0_engtype_neural", 90},
+  };
+  const auto load = aggregate_engines(engines, 0x12344);
+  ASSERT_TRUE(load.utilization);
+  EXPECT_DOUBLE_EQ(*load.utilization, 0.35);
+}

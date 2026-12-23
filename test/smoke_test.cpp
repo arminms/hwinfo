@@ -31,6 +31,33 @@ void expect_value_or_error(const hwinfo::result<T>& r) {
 
 }  // namespace
 
+#ifdef HWINFO_HAS_NPU
+TEST(Smoke, Npus) {
+  const auto devices = hwinfo::npus();
+  expect_value_or_error(devices);
+  if (!devices) {
+    return;
+  }
+  std::cout << "[          ] detected " << devices->size() << " NPU(s)\n";
+  for (std::size_t i = 0; i < devices->size(); ++i) {
+    EXPECT_EQ((*devices)[i].index, i);
+    EXPECT_EQ((*devices)[i].vendor, "Intel");
+    if ((*devices)[i].luid) {
+      std::cout << "[          ] NPU LUID: " << *(*devices)[i].luid << '\n';
+    }
+    hwinfo::NpuSampler sampler((*devices)[i]);
+    std::this_thread::sleep_for(50ms);
+    const auto status = sampler.sample();
+    expect_value_or_error(status);
+    if (status && status->utilization) {
+      std::cout << "[          ] NPU utilization: " << *status->utilization << '\n';
+      EXPECT_GE(*status->utilization, 0.0);
+      EXPECT_LE(*status->utilization, 1.0);
+    }
+  }
+}
+#endif
+
 #ifdef HWINFO_HAS_CPU
 TEST(Smoke, Cpus) {
   const auto cpus = hwinfo::cpus();
